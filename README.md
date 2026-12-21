@@ -22,7 +22,13 @@ https://www.youtube.com/watch?v=VIDEO_ID
 [00:00:07] second caption line
 ```
 
-## Run it
+## Download
+
+Get `YouTubeTranscriptExtractor.exe` from the latest entry on the
+[Releases page](https://github.com/djtrustgod/YouTube-Transcript-Extractor/releases).
+It runs without installing anything.
+
+## Run it from source
 
 You need [Python 3.10 or newer](https://www.python.org/downloads/) (the Windows
 installer includes Tkinter, which the window is built on, through
@@ -38,8 +44,9 @@ python app.py
 Run `build.bat` on Windows. It creates `dist\YouTubeTranscriptExtractor.exe`, a
 single file that runs without Python installed.
 
-The same build runs on GitHub for every push and pull request: open the run under
-the repository's **Actions** tab and download the
+GitHub builds the same .exe automatically. Every merge to `main` publishes it on
+the repository's **Releases** page, which is the easiest place to download it.
+Pull request builds are under the **Actions** tab as the
 `YouTubeTranscriptExtractor-windows` artifact.
 
 Windows SmartScreen may warn about the .exe because it isn't code-signed. Choose

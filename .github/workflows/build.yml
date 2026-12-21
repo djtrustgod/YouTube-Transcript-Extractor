@@ -26,3 +26,22 @@ jobs:
           name: YouTubeTranscriptExtractor-windows
           path: dist/YouTubeTranscriptExtractor.exe
           if-no-files-found: error
+
+  release:
+    # After a merge to main, publish the .exe on the repository's Releases page.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: YouTubeTranscriptExtractor-windows
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: build-${{ github.run_number }}
+        run: >
+          gh release create "$TAG" YouTubeTranscriptExtractor.exe
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "Build ${{ github.run_number }}" --generate-notes --latest
