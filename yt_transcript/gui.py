@@ -13,9 +13,11 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
+from . import __version__
 from .core import Transcript, TranscriptError, clean_lines, fetch_transcript
 from .formats import FORMATS, render, suggested_filename
 
+APP_NAME = "YouTube Transcript Extractor"
 AUTO = "Auto (English if available)"
 UI_SIZE = 15
 TEXT_SIZE = 15
@@ -48,7 +50,7 @@ class App(ctk.CTkFrame):
         self.bold_font = ctk.CTkFont(size=UI_SIZE, weight="bold")
         self.text_font = ctk.CTkFont(family=_mono_family(root), size=TEXT_SIZE)
 
-        root.title("YouTube Transcript Extractor")
+        root.title(f"{APP_NAME} v{__version__}")
         root.geometry("1040x720")
         root.minsize(820, 480)
         self.pack(fill="both", expand=True, padx=PAD, pady=PAD)
@@ -299,13 +301,22 @@ class App(ctk.CTkFrame):
         self.status.set(f"Saved to {path}")
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
+    """Open the window. ``--self-test`` builds it, draws it once and exits (for CI)."""
+    import sys
+
+    args = sys.argv[1:] if argv is None else argv
     ctk.set_appearance_mode("system")  # follow the OS light or dark theme
     ctk.set_default_color_theme("blue")
     root = ctk.CTk()
     App(root)
+    if "--self-test" in args:
+        root.update()
+        root.destroy()
+        return 0
     root.mainloop()
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

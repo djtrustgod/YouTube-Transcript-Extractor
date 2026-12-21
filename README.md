@@ -22,11 +22,17 @@ https://www.youtube.com/watch?v=VIDEO_ID
 [00:00:07] second caption line
 ```
 
-## Download
+## Install
 
-Get `YouTubeTranscriptExtractor.exe` from the latest entry on the
-[Releases page](https://github.com/djtrustgod/YouTube-Transcript-Extractor/releases).
-It runs without installing anything.
+Download `YouTubeTranscriptExtractor-Setup-<version>.exe` from the latest entry on the
+[Releases page](https://github.com/djtrustgod/YouTube-Transcript-Extractor/releases)
+and run it. It installs for your Windows account (no administrator prompt), adds a
+Start menu shortcut, and can be removed from **Settings > Apps**.
+
+To upgrade, run a newer installer. It replaces the existing install in place.
+
+Windows SmartScreen may warn about the installer because it isn't code-signed.
+Choose **More info**, then **Run anyway**.
 
 ## Run it from source
 
@@ -39,18 +45,22 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-## Build a Windows .exe
+## Build the Windows installer
 
-Run `build.bat` on Windows. It creates `dist\YouTubeTranscriptExtractor.exe`, a
-single file that runs without Python installed.
+Run `build.bat` on Windows with [Inno Setup 6](https://jrsoftware.org/isdl.php)
+installed. It creates `dist\YouTubeTranscriptExtractor-Setup-<version>.exe`.
 
-GitHub builds the same .exe automatically. Every merge to `main` publishes it on
-the repository's **Releases** page, which is the easiest place to download it.
-Pull request builds are under the **Actions** tab as the
-`YouTubeTranscriptExtractor-windows` artifact.
+GitHub builds the same installer for every pull request and merge. Each build
+installs it, starts the app, then installs again over the top to check the upgrade.
 
-Windows SmartScreen may warn about the .exe because it isn't code-signed. Choose
-**More info**, then **Run anyway**.
+## Versions and releases
+
+The version is set in one place, `__version__` in `yt_transcript/__init__.py`. The
+window title, the .exe details, the installer and the release tag all come from it.
+
+To ship a new version, change that number and merge to `main`. GitHub then
+publishes the installer as release `v<version>`. Merging without changing the
+number publishes nothing.
 
 ## Good to know
 

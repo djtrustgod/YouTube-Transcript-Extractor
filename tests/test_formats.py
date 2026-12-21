@@ -64,3 +64,11 @@ def test_suggested_filename():
     assert suggested_filename(sample('What? A "Test": 1/2 ...'), "srt") == "What A Test 12.srt"
     assert suggested_filename(sample(""), "md") == "dQw4w9WgXcQ.md"
     assert set(FORMATS) == {"txt", "md", "srt", "vtt"}
+
+
+def test_version_is_semver():
+    import re
+
+    import yt_transcript
+
+    assert re.fullmatch(r"\d+\.\d+\.\d+", yt_transcript.__version__)
