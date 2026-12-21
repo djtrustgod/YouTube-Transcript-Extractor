@@ -8,6 +8,8 @@ A small desktop app: paste a YouTube link, get the video's transcript with
   SRT and WebVTT.
 - Optional paragraph mode joins the short caption lines into readable paragraphs.
 - Optional removal of sound cues such as `[Music]` and `(applause)`.
+- Follows your system's light or dark theme, and the `A−` / `A+` buttons (or
+  Ctrl and +/−) change the transcript text size.
 - No API key and no account. One video at a time.
 
 Example of the plain text output:
@@ -23,7 +25,8 @@ https://www.youtube.com/watch?v=VIDEO_ID
 ## Run it
 
 You need [Python 3.10 or newer](https://www.python.org/downloads/) (the Windows
-installer includes Tkinter, which the window uses).
+installer includes Tkinter, which the window is built on, through
+[CustomTkinter](https://github.com/TomSchimansky/CustomTkinter)).
 
 ```
 python -m pip install -r requirements.txt

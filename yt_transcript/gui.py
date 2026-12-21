@@ -1,4 +1,7 @@
-"""The desktop window: paste a link, preview the transcript, copy or save it."""
+"""The desktop window: paste a link, preview the transcript, copy or save it.
+
+Built with CustomTkinter, so it follows the operating system's light or dark theme.
+"""
 
 from __future__ import annotations
 
@@ -6,17 +9,33 @@ import dataclasses
 import queue
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
+
+import customtkinter as ctk
 
 from .core import Transcript, TranscriptError, clean_lines, fetch_transcript
 from .formats import FORMATS, render, suggested_filename
 
 AUTO = "Auto (English if available)"
+UI_SIZE = 15
+TEXT_SIZE = 15
+TEXT_SIZES = (11, 28)  # smallest and largest preview text
+PAD = 16
 
 
-class App(ttk.Frame):
-    def __init__(self, root: tk.Tk, fetcher=fetch_transcript):
-        super().__init__(root, padding=12)
+def _mono_family(root: tk.Misc) -> str:
+    import tkinter.font as tkfont
+
+    installed = set(tkfont.families(root))
+    for family in ("Cascadia Mono", "Consolas", "Menlo", "DejaVu Sans Mono"):
+        if family in installed:
+            return family
+    return "Courier"
+
+
+class App(ctk.CTkFrame):
+    def __init__(self, root: ctk.CTk, fetcher=fetch_transcript):
+        super().__init__(root, fg_color="transparent")
         self.root = root
         self.fetcher = fetcher
         self.transcript: Transcript | None = None
@@ -25,10 +44,14 @@ class App(ttk.Frame):
         self.request_id = 0
         self.busy = False
 
+        self.ui_font = ctk.CTkFont(size=UI_SIZE)
+        self.bold_font = ctk.CTkFont(size=UI_SIZE, weight="bold")
+        self.text_font = ctk.CTkFont(family=_mono_family(root), size=TEXT_SIZE)
+
         root.title("YouTube Transcript Extractor")
-        root.geometry("940x640")
-        root.minsize(640, 420)
-        self.pack(fill="both", expand=True)
+        root.geometry("1040x720")
+        root.minsize(820, 480)
+        self.pack(fill="both", expand=True, padx=PAD, pady=PAD)
         self._build()
         self.after(100, self._poll)
 
@@ -37,71 +60,111 @@ class App(ttk.Frame):
     def _build(self) -> None:
         self.columnconfigure(0, weight=1)
         self.rowconfigure(2, weight=1)
+        font = self.ui_font
 
-        top = ttk.Frame(self)
+        top = ctk.CTkFrame(self, fg_color="transparent")
         top.grid(row=0, column=0, sticky="ew")
-        top.columnconfigure(1, weight=1)
-        ttk.Label(top, text="YouTube link").grid(row=0, column=0, padx=(0, 8))
+        top.columnconfigure(0, weight=1)
         self.url = tk.StringVar()
-        self.url_entry = ttk.Entry(top, textvariable=self.url)
-        self.url_entry.grid(row=0, column=1, sticky="ew")
+        self.url_entry = ctk.CTkEntry(
+            top, textvariable=self.url, font=font, height=38,
+            placeholder_text="Paste a YouTube link",
+        )
+        self.url_entry.grid(row=0, column=0, sticky="ew")
         self.url_entry.bind("<Return>", lambda e: self.fetch())
         self.url_entry.focus_set()
-        self.paste_button = ttk.Button(top, text="Paste", command=self.paste)
-        self.paste_button.grid(row=0, column=2, padx=(8, 0))
-        self.fetch_button = ttk.Button(top, text="Get transcript", command=self.fetch)
-        self.fetch_button.grid(row=0, column=3, padx=(8, 0))
-
-        options = ttk.Frame(self)
-        options.grid(row=1, column=0, sticky="ew", pady=10)
-        ttk.Label(options, text="Language").pack(side="left")
-        self.language = tk.StringVar(value=AUTO)
-        self.language_box = ttk.Combobox(
-            options, textvariable=self.language, values=[AUTO], state="readonly", width=26
+        self.paste_button = ctk.CTkButton(
+            top, text="Paste", command=self.paste, font=font, height=38, width=80,
+            fg_color="transparent", border_width=1, text_color=("gray10", "gray90"),
+            hover_color=("gray85", "gray25"),
         )
-        self.language_box.pack(side="left", padx=(6, 16))
-        self.language_box.bind("<<ComboboxSelected>>", lambda e: self._language_changed())
+        self.paste_button.grid(row=0, column=1, padx=(8, 0))
+        self.fetch_button = ctk.CTkButton(
+            top, text="Get transcript", command=self.fetch, font=self.bold_font,
+            height=38, width=150,
+        )
+        self.fetch_button.grid(row=0, column=2, padx=(8, 0))
 
-        ttk.Label(options, text="Format").pack(side="left")
+        options = ctk.CTkFrame(self, fg_color="transparent")
+        options.grid(row=1, column=0, sticky="ew", pady=12)
+        ctk.CTkLabel(options, text="Language", font=font).pack(side="left")
+        self.language = tk.StringVar(value=AUTO)
+        self.language_box = ctk.CTkOptionMenu(
+            options, variable=self.language, values=[AUTO], font=font, dropdown_font=font,
+            width=250, height=34, dynamic_resizing=False,
+            command=lambda _value: self._language_changed(),
+        )
+        self.language_box.pack(side="left", padx=(8, 20))
+
+        ctk.CTkLabel(options, text="Format", font=font).pack(side="left")
         self.format_labels = {f.label: f.key for f in FORMATS.values()}
         self.format = tk.StringVar(value=FORMATS["txt"].label)
-        format_box = ttk.Combobox(
-            options, textvariable=self.format, values=list(self.format_labels),
-            state="readonly", width=22,
+        self.format_box = ctk.CTkOptionMenu(
+            options, variable=self.format, values=list(self.format_labels), font=font,
+            dropdown_font=font, width=220, height=34, dynamic_resizing=False,
+            command=lambda _value: self.refresh(),
         )
-        format_box.pack(side="left", padx=(6, 16))
-        format_box.bind("<<ComboboxSelected>>", lambda e: self.refresh())
+        self.format_box.pack(side="left", padx=(8, 20))
 
         self.paragraphs = tk.BooleanVar(value=False)
-        self.paragraphs_check = ttk.Checkbutton(
-            options, text="Paragraphs", variable=self.paragraphs, command=self.refresh
+        self.paragraphs_check = ctk.CTkCheckBox(
+            options, text="Paragraphs", variable=self.paragraphs, command=self.refresh,
+            font=font, width=0,
         )
-        self.paragraphs_check.pack(side="left", padx=(0, 12))
+        self.paragraphs_check.pack(side="left", padx=(0, 16))
         self.remove_tags = tk.BooleanVar(value=True)
-        ttk.Checkbutton(
-            options, text="Remove [Music] tags", variable=self.remove_tags, command=self.refresh
+        ctk.CTkCheckBox(
+            options, text="Remove [Music] tags", variable=self.remove_tags,
+            command=self.refresh, font=font, width=0,
         ).pack(side="left")
 
-        middle = ttk.Frame(self)
-        middle.grid(row=2, column=0, sticky="nsew")
-        middle.columnconfigure(0, weight=1)
-        middle.rowconfigure(0, weight=1)
-        self.preview = tk.Text(middle, wrap="word", state="disabled", padx=8, pady=8,
-                               font=("Consolas", 10), undo=False)
-        scroll = ttk.Scrollbar(middle, command=self.preview.yview)
-        self.preview.configure(yscrollcommand=scroll.set)
-        self.preview.grid(row=0, column=0, sticky="nsew")
-        scroll.grid(row=0, column=1, sticky="ns")
+        self.preview = ctk.CTkTextbox(
+            self, wrap="word", font=self.text_font, state="disabled",
+            border_width=1, corner_radius=8,
+        )
+        self.preview.grid(row=2, column=0, sticky="nsew")
 
-        bottom = ttk.Frame(self)
-        bottom.grid(row=3, column=0, sticky="ew", pady=(10, 0))
+        bottom = ctk.CTkFrame(self, fg_color="transparent")
+        bottom.grid(row=3, column=0, sticky="ew", pady=(12, 0))
         bottom.columnconfigure(0, weight=1)
         self.status = tk.StringVar(value="Paste a YouTube link and press Get transcript.")
-        ttk.Label(bottom, textvariable=self.status, anchor="w").grid(row=0, column=0, sticky="ew")
-        self.copy_button = ttk.Button(bottom, text="Copy", command=self.copy, state="disabled")
-        self.copy_button.grid(row=0, column=1, padx=(8, 0))
-        self.save_button = ttk.Button(bottom, text="Save as…", command=self.save, state="disabled")
-        self.save_button.grid(row=0, column=2, padx=(8, 0))
+        self.status_label = ctk.CTkLabel(bottom, textvariable=self.status, anchor="w", font=font)
+        self.status_label.grid(row=0, column=0, sticky="ew")
+        self.status_label.bind(
+            "<Configure>",
+            lambda e: self.status_label.configure(wraplength=max(200, e.width - 8)),
+        )
+
+        quiet = dict(
+            font=font, height=36, fg_color="transparent", border_width=1,
+            text_color=("gray10", "gray90"), hover_color=("gray85", "gray25"),
+        )
+        self.smaller_button = ctk.CTkButton(
+            bottom, text="A−", width=44, command=lambda: self.resize_text(-1), **quiet
+        )
+        self.smaller_button.grid(row=0, column=1, padx=(8, 0))
+        self.larger_button = ctk.CTkButton(
+            bottom, text="A+", width=44, command=lambda: self.resize_text(1), **quiet
+        )
+        self.larger_button.grid(row=0, column=2, padx=(4, 12))
+        self.copy_button = ctk.CTkButton(
+            bottom, text="Copy", command=self.copy, state="disabled", width=100, **quiet
+        )
+        self.copy_button.grid(row=0, column=3)
+        self.save_button = ctk.CTkButton(
+            bottom, text="Save as…", command=self.save, state="disabled",
+            font=self.bold_font, height=36, width=120,
+        )
+        self.save_button.grid(row=0, column=4, padx=(8, 0))
+
+        self.root.bind("<Control-plus>", lambda e: self.resize_text(1))
+        self.root.bind("<Control-equal>", lambda e: self.resize_text(1))
+        self.root.bind("<Control-minus>", lambda e: self.resize_text(-1))
+
+    def resize_text(self, step: int) -> None:
+        low, high = TEXT_SIZES
+        size = min(high, max(low, int(self.text_font.cget("size")) + step))
+        self.text_font.configure(size=size)
 
     # ---- fetching -----------------------------------------------------------
 
@@ -145,17 +208,25 @@ class App(ttk.Frame):
         self._set_busy(False)
         if isinstance(result, TranscriptError):
             self.status.set(str(result))
+            if self.transcript is not None:  # keep the language picker honest
+                self.language.set(self._label_for(self.transcript))
             return
         self.transcript = result
         self.language_codes = {AUTO: None}
-        current = AUTO
         for option in result.languages:
             self.language_codes.setdefault(option.label, option.code)
-            if option.code == result.language_code and option.is_generated == result.is_generated:
-                current = option.label
         self.language_box.configure(values=list(self.language_codes))
-        self.language.set(current)
+        self.language.set(self._label_for(result))
         self.refresh()
+
+    @staticmethod
+    def _label_for(transcript: Transcript) -> str:
+        for option in transcript.languages:
+            if (option.code, option.is_generated) == (
+                transcript.language_code, transcript.is_generated
+            ):
+                return option.label
+        return AUTO
 
     def _language_changed(self) -> None:
         if self.transcript is None:
@@ -167,9 +238,8 @@ class App(ttk.Frame):
     def _set_busy(self, busy: bool) -> None:
         self.busy = busy
         state = "disabled" if busy else "normal"
-        self.fetch_button.configure(state=state)
-        self.language_box.configure(state="disabled" if busy else "readonly")
-        self.root.configure(cursor="watch" if busy else "")
+        self.fetch_button.configure(state=state, text="Working…" if busy else "Get transcript")
+        self.language_box.configure(state=state)
 
     # ---- output -------------------------------------------------------------
 
@@ -230,13 +300,9 @@ class App(ttk.Frame):
 
 
 def main() -> None:
-    root = tk.Tk()
-    try:  # crisp text on high-DPI Windows screens
-        from ctypes import windll
-
-        windll.shcore.SetProcessDpiAwareness(1)
-    except Exception:  # noqa: BLE001 - not Windows, or an old Windows
-        pass
+    ctk.set_appearance_mode("system")  # follow the OS light or dark theme
+    ctk.set_default_color_theme("blue")
+    root = ctk.CTk()
     App(root)
     root.mainloop()
 
