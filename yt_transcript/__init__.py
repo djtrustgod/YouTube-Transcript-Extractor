@@ -1,6 +1,10 @@
 """YouTube Transcript Extractor: fetch a video's transcript and export it with timecodes."""
 
-from .core import (
+# The one place the version is set. The window title, the .exe details, the
+# installer and the GitHub release tag all read it from here.
+__version__ = "1.0.0"
+
+from .core import (  # noqa: E402
     Line,
     Transcript,
     TranscriptError,
@@ -11,9 +15,8 @@ from .core import (
 )
 from .formats import FORMATS, render
 
-__version__ = "0.1.0"
-
 __all__ = [
+    "__version__",
     "Line",
     "Transcript",
     "TranscriptError",

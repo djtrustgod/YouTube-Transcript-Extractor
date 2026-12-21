@@ -3,7 +3,6 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -13,6 +12,11 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,15 +24,63 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - run: python -m PyInstaller --noconfirm --onefile --windowed --collect-all customtkinter --name YouTubeTranscriptExtractor app.py
+
+      - name: Read the version
+        id: version
+        run: |
+          $version = python tools/version_file.py build/version_info.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "APP_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Open the window once from source
+        run: |
+          python app.py --self-test
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Build the app
+        run: >
+          python -m PyInstaller --noconfirm --clean --windowed
+          --collect-all customtkinter --version-file build/version_info.txt
+          --name YouTubeTranscriptExtractor app.py
+
+      - name: Build the installer
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup --yes --no-progress
+            $env:PATH += ";${env:ProgramFiles(x86)}\Inno Setup 6"
+          }
+          iscc "/DAppVersion=$env:APP_VERSION" installer\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Install, run, then upgrade over the existing install
+        run: |
+          $setup = "dist\YouTubeTranscriptExtractor-Setup-$env:APP_VERSION.exe"
+          $app = "$env:LOCALAPPDATA\Programs\YouTube Transcript Extractor\YouTubeTranscriptExtractor.exe"
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4DB50EFA-404B-47D4-B4B2-17A0EC0CABD7}_is1"
+          foreach ($pass in "install", "upgrade") {
+            $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "$pass exited with $($p.ExitCode)" }
+            if (-not (Test-Path $app)) { throw "$pass did not put the app at $app" }
+            $run = Start-Process $app -ArgumentList "--self-test" -Wait -PassThru
+            if ($run.ExitCode -ne 0) { throw "installed app failed its self-test after $pass" }
+            $entries = @(Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall" |
+              Where-Object { $_.GetValue("DisplayName") -eq "YouTube Transcript Extractor" })
+            if ($entries.Count -ne 1) { throw "expected one installed entry after $pass, found $($entries.Count)" }
+            $installed = (Get-ItemProperty $key).DisplayVersion
+            if ($installed -ne $env:APP_VERSION) { throw "installed version is $installed" }
+            "$pass ok: version $installed, file version $((Get-Item $app).VersionInfo.FileVersion)"
+          }
+
       - uses: actions/upload-artifact@v4
         with:
-          name: YouTubeTranscriptExtractor-windows
-          path: dist/YouTubeTranscriptExtractor.exe
+          name: YouTubeTranscriptExtractor-Setup
+          path: dist/YouTubeTranscriptExtractor-Setup-*.exe
           if-no-files-found: error
 
   release:
-    # After a merge to main, publish the .exe on the repository's Releases page.
+    # After a merge to main, publish the installer as release v<version>.
+    # A version that already has a release is left alone: bump __version__ to ship.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: windows
     runs-on: ubuntu-latest
@@ -37,11 +89,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: YouTubeTranscriptExtractor-windows
+          name: YouTubeTranscriptExtractor-Setup
       - env:
           GH_TOKEN: ${{ github.token }}
-          TAG: build-${{ github.run_number }}
-        run: >
-          gh release create "$TAG" YouTubeTranscriptExtractor.exe
-          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
-          --title "Build ${{ github.run_number }}" --generate-notes --latest
+          TAG: v${{ needs.windows.outputs.version }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to publish."
+            exit 0
+          fi
+          gh release create "$TAG" YouTubeTranscriptExtractor-Setup-*.exe \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "$TAG" --generate-notes --latest
